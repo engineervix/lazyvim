@@ -10,7 +10,8 @@ vim.keymap.set({ "n", "x" }, "<leader>gY", function()
   Snacks.gitbrowse({
     what = "permalink",
     open = function(url)
-      vim.fn.setreg("+", url)
+      -- TODO: same http fix as gitbrowse.open in lua/plugins/snacks.lua
+      vim.fn.setreg("+", (url:gsub("^https://([%d%.]+/gitea/)", "http://%1")))
     end,
     notify = false,
   })

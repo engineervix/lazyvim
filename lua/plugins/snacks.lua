@@ -33,7 +33,27 @@ return {
       -- fall back to the repo home page. Keys are Lua patterns matched against the
       -- https URL, so no hostname is hard-coded here.
       gitbrowse = {
+        -- local Gitea: SSH remote ssh://git@<ip>:<port>/<owner>/<repo>.git is served
+        -- by Caddy at http://<ip>/gitea/<owner>/<repo>. Insert (don't replace) so
+        -- the default remote_patterns stay.
+        config = function(opts)
+          table.insert(opts.remote_patterns, 1, { "^ssh://git@([%d%.]+):%d+/(.*)%.git$", "https://%1/gitea/%2" })
+        end,
+        -- TODO: snacks forces https:// on the repo URL (folke/snacks.nvim#2954, fix in
+        -- #2955) but the local Gitea serves plain http. Drop this (and the same gsub in the
+        -- <leader>gY override, lua/config/keymaps.lua) once the local Gitea instance is
+        -- configured to serve https.
+        open = function(url)
+          vim.ui.open((url:gsub("^https://([%d%.]+/gitea/)", "http://%1")))
+        end,
         url_patterns = {
+          -- local Gitea behind a /gitea/ path prefix
+          ["^https://[%d%.]+/gitea/"] = {
+            branch = "/src/branch/{branch}",
+            file = "/src/branch/{branch}/{file}#L{line_start}-L{line_end}",
+            permalink = "/src/commit/{commit}/{file}#L{line_start}-L{line_end}",
+            commit = "/commit/{commit}",
+          },
           -- self-hosted GitLab on a "git.<domain>" host
           ["^https://git%."] = {
             branch = "/-/tree/{branch}",
