@@ -29,6 +29,20 @@ return {
           },
         },
       },
+      -- <leader>gB / gY need a url_patterns entry for the remote's host, else they
+      -- fall back to the repo home page. Keys are Lua patterns matched against the
+      -- https URL, so no hostname is hard-coded here.
+      gitbrowse = {
+        url_patterns = {
+          -- self-hosted GitLab on a "git.<domain>" host
+          ["^https://git%."] = {
+            branch = "/-/tree/{branch}",
+            file = "/-/blob/{branch}/{file}#L{line_start}-{line_end}",
+            permalink = "/-/blob/{commit}/{file}#L{line_start}-{line_end}",
+            commit = "/-/commit/{commit}",
+          },
+        },
+      },
     },
   },
 }
