@@ -22,8 +22,20 @@ local function daily_note()
 
   local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
   local heading = "## " .. os.date("%H:%M %Z")
+  local last_heading
+  for i = #lines, 1, -1 do
+    if lines[i]:match("^## ") then
+      last_heading = lines[i]
+      break
+    end
+  end
   if #lines == 1 and lines[1] == "" then
     vim.api.nvim_buf_set_lines(0, 0, -1, false, { "# Daily " .. os.date("%Y-%m-%d"), "", heading, "", "" })
+  elseif last_heading == heading then
+    -- Same minute as the last entry: keep writing under its heading.
+    if lines[#lines] ~= "" then
+      vim.api.nvim_buf_set_lines(0, -1, -1, false, { "", "" })
+    end
   else
     local add = lines[#lines] == "" and { heading, "", "" } or { "", heading, "", "" }
     vim.api.nvim_buf_set_lines(0, -1, -1, false, add)
