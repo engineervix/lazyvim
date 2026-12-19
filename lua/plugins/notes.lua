@@ -49,7 +49,12 @@ local syncing = {} -- notebook -> "running" | "pending"
 -- Run nb in the background with a watchdog in the same shell, so the time
 -- limit still holds after Neovim exits. Exits 124 when the watchdog fired
 -- (124: "killed for taking too long", as GNU `timeout` and vim.system use it).
+-- Neovim started outside a shell (SUPER+N, rofi) has no SSH_AUTH_SOCK, since
+-- keychain sets it up in .zshrc, so ssh would ask for the key's passphrase.
+-- Load the agent from keychain's file instead.
 local sync_sh = [[
+kc="$HOME/.keychain/$(uname -n)-sh"
+[ -n "$SSH_AUTH_SOCK" ] || [ ! -r "$kc" ] || . "$kc"
 nb "$1:sync" >"$2" 2>&1 & pid=$!
 (sleep "$3"; kill "$pid" 2>/dev/null) & dog=$!
 wait "$pid"; rc=$?
