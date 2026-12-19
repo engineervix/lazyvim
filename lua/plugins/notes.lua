@@ -32,12 +32,30 @@ local function daily_note()
   vim.cmd.startinsert()
 end
 
+-- :NbDaily opens the log from outside Neovim: `nbd` in zsh, and a floating
+-- window on SUPER+N (Hyprland) or Caps+N (AeroSpace).
+vim.api.nvim_create_user_command("NbDaily", daily_note, { desc = "Daily Log (nb)" })
+
 -- One `nb <notebook>:sync` at a time per notebook: overlapping runs fight over
 -- git and report false failures. A save during a run queues one more run.
 -- The timeout is needed: when nb has to reconcile its index, it then waits
 -- for a clean `git status`, forever if a save lands meanwhile (nb 7.25.5).
-local sync_timeout_ms = 30000
+-- The queue is per Neovim instance: a second one (the SUPER+N window) can
+-- sync the same notebook at once and share its log. Rare, and the next sync
+-- catches up; a lock file would fix it if false failures show up.
+local sync_timeout_s = 30
 local syncing = {} -- notebook -> "running" | "pending"
+
+-- Run nb in the background with a watchdog in the same shell, so the time
+-- limit still holds after Neovim exits. Exits 124 when the watchdog fired
+-- (124: "killed for taking too long", as GNU `timeout` and vim.system use it).
+local sync_sh = [[
+nb "$1:sync" >"$2" 2>&1 & pid=$!
+(sleep "$3"; kill "$pid" 2>/dev/null) & dog=$!
+wait "$pid"; rc=$?
+kill "$dog" 2>/dev/null || rc=124
+exit "$rc"
+]]
 
 local function sync(notebook)
   if syncing[notebook] then
@@ -45,13 +63,21 @@ local function sync(notebook)
     return
   end
   syncing[notebook] = "running"
-  -- detach: no controlling terminal, so an ssh prompt fails instead of hanging
-  local opts = { text = true, detach = true, timeout = sync_timeout_ms }
-  vim.system({ "nb", notebook .. ":sync" }, opts, function(res)
+  -- detach: no controlling terminal, so an ssh prompt fails instead of hanging,
+  -- and the sync outlives Neovim after :wq. Output goes to a file, not a pipe:
+  -- a pipe closes when Neovim exits, and nb dies on its next write. Not
+  -- tempname(): Neovim deletes its temp folder on exit. One run per notebook
+  -- at a time, so one log file per notebook.
+  local log = vim.fn.stdpath("state") .. "/nb-sync-" .. notebook .. ".log"
+  local cmd = { "sh", "-c", sync_sh, "sh", notebook, log, tostring(sync_timeout_s) }
+  -- No stdout/stderr pipes: output is in the log, and the watchdog's leftover
+  -- sleep would hold a pipe open and delay this callback by up to 30s.
+  vim.system(cmd, { detach = true, stdout = false, stderr = false }, function(res)
     vim.schedule(function()
       -- 124: killed by the timeout. Fine if another sync is queued to catch up.
       if res.code ~= 0 and not (res.code == 124 and syncing[notebook] == "pending") then
-        local out = (res.stderr ~= "" and res.stderr or res.stdout or ""):gsub("\27%[[%d;]*m", "")
+        local ok, lines = pcall(vim.fn.readfile, log)
+        local out = (ok and table.concat(lines, "\n") or ""):gsub("\27%[[%d;]*m", "")
         vim.notify("nb " .. notebook .. ":sync failed\n" .. out, vim.log.levels.WARN)
       end
       local again = syncing[notebook] == "pending"
