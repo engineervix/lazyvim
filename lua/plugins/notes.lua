@@ -7,9 +7,16 @@
 -- Absolute, symlinks resolved, no trailing slash, so the autocmd pattern matches.
 local nb_dir = vim.fs.normalize(vim.fn.resolve(vim.fn.fnamemodify(vim.env.NB_DIR or "~/.nb", ":p")))
 
--- Open today's log, add a "## HH:MM TZ" heading at the bottom, start typing.
+-- Open today's log in the current notebook (like `nb daily`), add a
+-- "## HH:MM TZ" heading at the bottom, start typing.
 local function daily_note()
-  local dir = nb_dir .. "/home/daily"
+  local ok, current = pcall(vim.fn.readfile, nb_dir .. "/.current", "", 1)
+  local notebook = ok and current[1]
+  if not notebook or notebook == "" then
+    vim.notify("nb isn't set up: no current notebook in " .. nb_dir, vim.log.levels.WARN)
+    return
+  end
+  local dir = nb_dir .. "/" .. notebook .. "/daily"
   vim.fn.mkdir(dir, "p")
   vim.cmd.edit(vim.fn.fnameescape(dir .. "/" .. os.date("%Y%m%d") .. ".md"))
 
